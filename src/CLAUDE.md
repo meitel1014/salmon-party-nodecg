@@ -8,7 +8,7 @@ src/
 │   ├── dashboard/
 │   │   ├── control/       # シナリオ・チーム選択パネル（プレイヤー workspace）
 │   │   ├── player-info/   # チーム情報表示・編集・Graphic 適用パネル（プレイヤー workspace）
-│   │   ├── result/        # 結果発表シナリオ選択・集計更新パネル（結果発表 workspace）
+│   │   ├── result/        # 結果発表シナリオ選択・集計更新・報告状況パネル（結果発表 workspace）
 │   │   ├── data-source/   # 集計データの取得元切替・状態表示パネル（設定 workspace）
 │   │   └── csv-reload/    # CSV 再読み込みパネル（設定 workspace）
 │   ├── graphics/

@@ -13,7 +13,7 @@ import type { AggregationRow, DataSourceConfig } from '../schemas';
 
 export interface AggregationLoadResult {
   rows: AggregationRow[];
-  /** シナリオ番号が数値でない等で読み飛ばした行数 */
+  /** シナリオ番号が数字で始まらない等で読み飛ばした行数 */
   skipped: number;
   /** 「チーム名→◯◯ / シナリオ→◯◯ / 合計金イクラ納品数→◯◯ / …」。列解決の目視確認用 */
   resolvedColumns: string;
@@ -83,6 +83,18 @@ export function resolveColumns(headers: string[]): ResolvedColumns {
 // ─── 行の正規化 ────────────────────────────────────────────
 
 /**
+ * シナリオ列の値からシナリオ番号を取り出す。冒頭の数字列だけを読み、続く文字列は無視する
+ * （`4ボムなし` → 4、`5 (ボムのみ)` → 5）。1 つのシナリオを部門に分ける大会で、
+ * フォームの選択肢に部門名を添えても集計できるようにするため。
+ * 全角数字はチーム名の突合と同じく NFKC で半角に寄せてから読む。
+ * 冒頭が数字でなければ null（`シナリオ①` など）。
+ */
+function parseScenarioNumber(text: string): number | null {
+  const match = /^\d+/.exec(text.normalize('NFKC').trim());
+  return match ? Number(match[0]) : null;
+}
+
+/**
  * 読むのは 4 列だけなので、同一チーム×シナリオが複数行あるときは
  * **後の行を採用**する（タイムスタンプ列は参照しない）。
  * フォームの再送信による訂正も、bot の書き直しも、後の行が新しいという前提で揃える。
@@ -106,8 +118,8 @@ function normalizeRows(
     // チーム名もシナリオも空の行は末尾の空行とみなし、スキップ数に数えない
     if (!teamName && !scenarioText) return;
 
-    const scenarioNumber = Number(scenarioText);
-    if (!teamName || !scenarioText || !Number.isFinite(scenarioNumber)) {
+    const scenarioNumber = parseScenarioNumber(scenarioText);
+    if (!teamName || scenarioNumber === null) {
       skipped++;
       return;
     }

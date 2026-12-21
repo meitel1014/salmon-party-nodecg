@@ -132,7 +132,7 @@ export function App() {
           <div className="status-line">
             <span className="status-key">読み飛ばし</span>
             <span className="status-warning">
-              {status.skippedCount} 行（シナリオ番号が数値でない等）
+              {status.skippedCount} 行（シナリオ番号が数字で始まらない等）
             </span>
           </div>
         )}

@@ -26,7 +26,7 @@ export const aggregationStatusSchema = z.object({
   state: z.enum(['loading', 'loaded', 'error']).default('loading'),
   sourceType: dataSourceTypeSchema.default('csv'),
   rowCount: z.number().default(0),
-  /** シナリオ番号が数値でない等で読み飛ばした行数 */
+  /** シナリオ番号が数字で始まらない等で読み飛ばした行数 */
   skippedCount: z.number().default(0),
   /** ISO 文字列。空文字は未読み込み */
   loadedAt: z.string().default(''),

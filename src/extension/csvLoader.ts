@@ -1,5 +1,5 @@
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import { existsSync, readFileSync } from 'fs';
+import { basename, join } from 'path';
 import { parse } from 'csv-parse/sync';
 import type { BroadcastRow, ScenarioInfo } from '../schemas';
 
@@ -30,6 +30,27 @@ export function parseCSV(content: string): string[][] {
 
 export function readCSV(filePath: string): string[][] {
   return parseCSV(readFileSync(filePath, 'utf8'));
+}
+
+/**
+ * チーム情報（前半・後半）・休憩企画の CSV 用。読み込めなければ理由を warnings に積み、空として扱う。
+ *
+ * 後半や休憩企画の無い大会ではファイルごと置かないことがある。ここで throw すると
+ * CSV 全体の読み込みが失敗し、パネルは DB に残った前回の Replicant を表示し続ける一方で、
+ * Extension 側は csvData が無いまま結果画面を一切更新しなくなる（気づきにくい）。
+ */
+function readOptionalCSV(filePath: string, warnings: string[]): string[][] {
+  const name = basename(filePath);
+  if (!existsSync(filePath)) {
+    warnings.push(`${name} が無いため、空として扱います`);
+    return [];
+  }
+  try {
+    return readCSV(filePath);
+  } catch (err) {
+    warnings.push(`${name} を読み込めないため、空として扱います: ${(err as Error).message}`);
+    return [];
+  }
 }
 
 // ─── 各 CSV 読み込み ───────────────────────────────────────
@@ -70,9 +91,10 @@ function loadZenhanRows(
   scenarioList: ScenarioInfo[],
   tableMap: Map<number, string>,
   displayNames: Record<number, string>,
+  warnings: string[],
 ): BroadcastRow[] {
   // 前半チーム情報.csv: シナリオ番号, チーム名, プレイヤー1-4
-  return readCSV(join(dataDir, '前半チーム情報.csv'))
+  return readOptionalCSV(join(dataDir, '前半チーム情報.csv'), warnings)
     .slice(1)
     .filter((row) => row.length >= 6 && !isNaN(Number(row[0].trim())))
     .map((row) => {
@@ -93,9 +115,12 @@ function loadZenhanRows(
     });
 }
 
-function loadKohanTeams(dataDir: string): { teamName: string; players: [string, string, string, string] }[] {
+function loadKohanTeams(
+  dataDir: string,
+  warnings: string[],
+): { teamName: string; players: [string, string, string, string] }[] {
   // 後半チーム情報.csv: チーム名, プレイヤー1-4
-  return readCSV(join(dataDir, '後半チーム情報.csv'))
+  return readOptionalCSV(join(dataDir, '後半チーム情報.csv'), warnings)
     .slice(1)
     .filter((row) => row.length >= 5)
     .map((row) => ({
@@ -104,12 +129,12 @@ function loadKohanTeams(dataDir: string): { teamName: string; players: [string, 
     }));
 }
 
-function loadKyukeiRows(dataDir: string): {
+function loadKyukeiRows(dataDir: string, warnings: string[]): {
   scenarioEntries: ScenarioInfo[];
   scheduleRows: BroadcastRow[];
 } {
   // 休憩企画.csv: チーム名, ルール, プレイヤー1-4 (1行=1シナリオ、番号は 101 から採番)
-  const rows = readCSV(join(dataDir, '休憩企画.csv'))
+  const rows = readOptionalCSV(join(dataDir, '休憩企画.csv'), warnings)
     .slice(1)
     .filter((row) => row.length >= 6)
     .map((row, i) => ({
@@ -155,6 +180,11 @@ function checkIntegrity(
   }
   const kohanTeamSet = new Set(kohanTeams.map((t) => t.teamName));
 
+  // 後半チーム情報.csv は省略可だが、後半シナリオがあるのにチームが無いと後半が丸ごと空になる
+  if (kohanTeams.length === 0 && scenarioList.some((s) => s.section === '後半')) {
+    warnings.push('ルール.csv に後半シナリオがありますが、後半チーム情報.csv が無いかチームが 0 件です');
+  }
+
   for (const [scenarioNum, teamName] of tableMap) {
     const scenario = scenarioList.find((s) => s.scenarioNumber === scenarioNum);
     if (!scenario) {
@@ -195,9 +225,12 @@ export function loadCsvData(bundlePath: string): CsvData {
   }
 
   const { tableMap, displayNames } = loadBroadcastTable(dataDir);
-  const zenhanRows = loadZenhanRows(dataDir, scenarioList, tableMap, displayNames);
-  const kohanTeams = loadKohanTeams(dataDir);
-  const { scenarioEntries: kyukeiScenarios, scheduleRows: kyukeiRows } = loadKyukeiRows(dataDir);
+  // チーム情報・休憩企画は読めなくても空として続行する。読めなかった理由はここに積む
+  const loadWarnings: string[] = [];
+  const zenhanRows = loadZenhanRows(dataDir, scenarioList, tableMap, displayNames, loadWarnings);
+  const kohanTeams = loadKohanTeams(dataDir, loadWarnings);
+  const { scenarioEntries: kyukeiScenarios, scheduleRows: kyukeiRows } =
+    loadKyukeiRows(dataDir, loadWarnings);
 
   const kohanRows: BroadcastRow[] = scenarioList
     .filter((s) => s.section === '後半')
@@ -219,7 +252,10 @@ export function loadCsvData(bundlePath: string): CsvData {
   ];
 
   const broadcastSchedule = [...zenhanRows, ...kyukeiRows, ...kohanRows];
-  const warnings = checkIntegrity(scenarioList, tableMap, zenhanRows, kohanTeams);
+  const warnings = [
+    ...loadWarnings,
+    ...checkIntegrity(scenarioList, tableMap, zenhanRows, kohanTeams),
+  ];
 
   return { broadcastSchedule, scenarioList: orderedScenarioList, warnings };
 }

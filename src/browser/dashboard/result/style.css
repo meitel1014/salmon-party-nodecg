@@ -88,6 +88,53 @@
   color: #888888;
 }
 
+/* 報告状況。そろうまでは黄（data-source パネルの警告色）、そろったら緑 */
+.report-status {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.report-count {
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffcc66;
+}
+
+.report-count--complete {
+  color: #2ecc71;
+}
+
+.report-teams {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.report-label {
+  font-size: 13px;
+  color: #888888;
+  margin-right: 2px;
+}
+
+.report-label--warning {
+  color: #ffcc66;
+}
+
+.team-chip {
+  padding: 2px 8px;
+  font-size: 14px;
+  color: #dddddd;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 4px;
+}
+
+.team-chip--warning {
+  color: #ffcc66;
+  border-color: rgba(255, 204, 102, 0.5);
+}
+
 .no-data {
   font-size: 15px;
   color: #666666;

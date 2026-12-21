@@ -3,6 +3,7 @@ import { useReplicant } from '../../hooks/useReplicant';
 import { sortByRanking } from '../../../ranking';
 import { buildTeamRowIndex, normalizeTeamName } from '../../../teamName';
 import { ScenarioNav } from '../components/ScenarioNav';
+import { summarizeReports } from './reportStatus';
 import './style.css';
 
 export function App() {
@@ -33,6 +34,13 @@ export function App() {
       return { ...r, members: bRow?.players ?? ['', '', '', ''] };
     });
   }, [aggregationData, broadcastSchedule, scenarioNumber, currentScenario]);
+
+  // 結果画面は届いた報告だけで順位を出すため、全チームそろったかはここで判断する
+  const reportStatus = useMemo(() => {
+    if (!aggregationData || !broadcastSchedule || scenarioNumber === null) return null;
+    return summarizeReports(aggregationData, broadcastSchedule, scenarioNumber);
+  }, [aggregationData, broadcastSchedule, scenarioNumber]);
+  const allReported = reportStatus?.unreported.length === 0;
 
   /**
    * 現在のデータソース（スプレッドシート or 集計.csv）から集計データを取り直す。
@@ -72,6 +80,34 @@ export function App() {
         </ScenarioNav>
 
         {!!reloadError && <span className="reload-error">更新に失敗: {reloadError}</span>}
+
+        {reportStatus && (
+          <div className="report-status">
+            <span className={`report-count${allReported ? ' report-count--complete' : ''}`}>
+              報告 {reportStatus.reported} / {reportStatus.total} チーム
+              {allReported && '（全チーム報告済み）'}
+            </span>
+            {reportStatus.unreported.length > 0 && (
+              <div className="report-teams">
+                <span className="report-label">未報告</span>
+                {reportStatus.unreported.map((name) => (
+                  <span key={name} className="team-chip">{name}</span>
+                ))}
+              </div>
+            )}
+            {reportStatus.unmatched.length > 0 && (
+              <div
+                className="report-teams"
+                title="集計データにあるが、このシナリオのチーム情報 CSV に無いチーム名。報告済みには数えていない"
+              >
+                <span className="report-label report-label--warning">チーム名不一致</span>
+                {reportStatus.unmatched.map((name) => (
+                  <span key={name} className="team-chip team-chip--warning">{name}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {allRankings.length > 0 ? (
           <table className="rankings-table">
